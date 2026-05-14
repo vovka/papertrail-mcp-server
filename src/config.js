@@ -26,10 +26,21 @@ const config = {
     host: getEnv('HOST', '0.0.0.0')
   },
 
-  // Papertrail API settings
+  // Papertrail / SolarWinds Observability API settings
+  //
+  // Papertrail was acquired by SolarWinds and the API surface was migrated to
+  // SolarWinds Observability. The legacy endpoint (papertrailapp.com/api/v1)
+  // remains for grandfathered accounts; new and migrated accounts use the
+  // SolarWinds endpoint (api.<region>.cloud.solarwinds.com/v1).
+  //
+  // `authMode` selects the request/response contract:
+  //   - 'legacy'     → X-Papertrail-Token header, /events/search.json, events[]
+  //   - 'solarwinds' → Authorization: Bearer header, /logs, logs[]
+  //   - 'auto'       → infer from PAPERTRAIL_BASE_URL hostname
   papertrail: {
     apiToken: getEnv('PAPERTRAIL_API_TOKEN'),
     baseUrl: getEnv('PAPERTRAIL_BASE_URL', 'https://papertrailapp.com/api/v1'),
+    authMode: getEnv('PAPERTRAIL_AUTH_MODE', 'auto'),
     timeout: 30000, // 30 seconds
     maxRetries: 3
   },
@@ -69,9 +80,33 @@ function validateConfig() {
   if (config.rateLimit.requestsPerMinute < 1) {
     throw new Error('RATE_LIMIT_REQUESTS_PER_MINUTE must be at least 1');
   }
+
+  const validModes = ['auto', 'legacy', 'solarwinds'];
+  if (!validModes.includes(config.papertrail.authMode)) {
+    throw new Error(
+      `PAPERTRAIL_AUTH_MODE must be one of: ${validModes.join(', ')}`
+    );
+  }
+}
+
+/**
+ * Resolve the effective auth mode, honoring an explicit override and
+ * otherwise inferring from the base URL hostname.
+ */
+function resolveAuthMode() {
+  if (config.papertrail.authMode !== 'auto') {
+    return config.papertrail.authMode;
+  }
+  try {
+    const host = new URL(config.papertrail.baseUrl).hostname;
+    return host.includes('solarwinds.com') ? 'solarwinds' : 'legacy';
+  } catch {
+    return 'legacy';
+  }
 }
 
 export {
   config,
-  validateConfig
+  validateConfig,
+  resolveAuthMode
 };
