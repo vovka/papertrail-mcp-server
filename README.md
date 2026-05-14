@@ -1,6 +1,6 @@
-# Papertrail MCP Server
+# Papertrail / SolarWinds Observability MCP Server
 
-A Model Context Protocol (MCP) server that provides Papertrail log search capabilities. This server enables AI assistants and automation tools to search and analyze logs stored in Papertrail.
+A Model Context Protocol (MCP) server that provides log search capabilities for both the legacy Papertrail API and the SolarWinds Observability API (Papertrail's successor product after the SolarWinds acquisition). The server auto-detects which API the configured token belongs to and normalizes responses into a single shape, so the MCP tool surface is the same regardless of backend.
 
 ## Features
 
@@ -45,11 +45,31 @@ Key environment variables:
 # Required
 PAPERTRAIL_API_TOKEN=your_api_token_here
 
+# Required for SolarWinds Observability (Papertrail's successor)
+# Pick the regional host your account is on (na-01, eu-01, etc.)
+PAPERTRAIL_BASE_URL=https://api.na-01.cloud.solarwinds.com/v1
+
+# Optional: force a specific dialect. Defaults to 'auto', which infers
+# from the base URL hostname.
+#   - 'legacy'     → X-Papertrail-Token header, /events/search.json
+#   - 'solarwinds' → Authorization: Bearer header, /logs
+#   - 'auto'       → infer from PAPERTRAIL_BASE_URL
+PAPERTRAIL_AUTH_MODE=auto
+
 # Optional
 PORT=3001
 RATE_LIMIT_REQUESTS_PER_MINUTE=60
 LOG_LEVEL=info
 ```
+
+### Choosing legacy vs. SolarWinds
+
+| Account state | `PAPERTRAIL_BASE_URL` | Auth header | Token format |
+|---|---|---|---|
+| Legacy Papertrail | `https://papertrailapp.com/api/v1` | `X-Papertrail-Token` | Short alphanumeric |
+| SolarWinds Observability | `https://api.<region>.cloud.solarwinds.com/v1` | `Authorization: Bearer` | Long token, often hyphen-prefixed |
+
+If you're unsure which dialect your token belongs to, leave `PAPERTRAIL_AUTH_MODE=auto` and use the matching base URL — the client picks the right contract.
 
 ## MCP Tools
 

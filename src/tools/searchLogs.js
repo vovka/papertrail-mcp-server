@@ -192,23 +192,28 @@ function formatSearchResults(result, query, debugInfo = null) {
     output += `• Request Options: ${JSON.stringify(debugInfo.request.options)}\n`;
     output += `• Events Found: ${debugInfo.response.total} (returned: ${debugInfo.response.eventsReturned})\n`;
     
-    // Add response JSON if available (truncated for readability)
+    // Add response JSON if available (truncated for readability).
+    // Both legacy Papertrail (events[]) and SolarWinds Observability (logs[])
+    // response shapes are summarized here.
     if (debugInfo.response.responseBody) {
       const responseBody = debugInfo.response.responseBody;
+      const items = responseBody.events || responseBody.logs || [];
+      const itemsKey = responseBody.events ? 'events' : (responseBody.logs ? 'logs' : 'events');
       const truncatedResponse = {
-        events: responseBody.events ? `${responseBody.events.length} events` : 'no events',
-        ...(responseBody.events && responseBody.events.length > 0 && {
+        [itemsKey]: `${items.length} ${itemsKey}`,
+        ...(items.length > 0 && {
           firstEvent: {
-            id: responseBody.events[0].id,
-            received_at: responseBody.events[0].received_at,
-            hostname: responseBody.events[0].hostname,
-            program: responseBody.events[0].program,
-            message: responseBody.events[0].message?.substring(0, 100) + '...'
+            id: items[0].id,
+            received_at: items[0].received_at || items[0].time,
+            hostname: items[0].hostname,
+            program: items[0].program,
+            message: (items[0].message || '').substring(0, 100) + '...'
           }
         }),
         ...(responseBody.total_hits !== undefined && { total_hits: responseBody.total_hits }),
         ...(responseBody.min_time !== undefined && { min_time: responseBody.min_time }),
-        ...(responseBody.max_time !== undefined && { max_time: responseBody.max_time })
+        ...(responseBody.max_time !== undefined && { max_time: responseBody.max_time }),
+        ...(responseBody.pageInfo !== undefined && { pageInfo: responseBody.pageInfo })
       };
       output += `• Response JSON (summary): ${JSON.stringify(truncatedResponse, null, 2)}\n`;
     }
@@ -278,7 +283,8 @@ function formatEventTime(timestamp) {
  * Get severity indicator emoji
  */
 function getSeverityIndicator(severity) {
-  const severityMap = {
+  // Numeric syslog severities (legacy Papertrail).
+  const numericMap = {
     0: '🚨', // Emergency
     1: '🔥', // Alert
     2: '❌', // Critical
@@ -288,7 +294,21 @@ function getSeverityIndicator(severity) {
     6: 'ℹ️',  // Info
     7: '🔍'  // Debug
   };
-  return severityMap[severity] || '📄';
+  // SolarWinds Observability returns severity as a string.
+  const stringMap = {
+    EMERGENCY: '🚨',
+    ALERT: '🔥',
+    CRITICAL: '❌',
+    ERROR: '🔴',
+    WARNING: '⚠️',
+    WARN: '⚠️',
+    NOTICE: '🔵',
+    INFO: 'ℹ️',
+    DEBUG: '🔍'
+  };
+  if (typeof severity === 'number') return numericMap[severity] || '📄';
+  if (typeof severity === 'string') return stringMap[severity.toUpperCase()] || '📄';
+  return '📄';
 }
 
 /**
@@ -301,11 +321,16 @@ function generateEventStats(events) {
   let minTime = null;
   let maxTime = null;
 
+  const stringErrorLevels = new Set(['EMERGENCY', 'ALERT', 'CRITICAL', 'ERROR']);
   events.forEach(event => {
     if (event.hostname) hosts.add(event.hostname);
     if (event.program) programs.add(event.program);
-    if (event.severity <= 3) errorCount++; // Emergency, Alert, Critical, Error
-    
+    if (typeof event.severity === 'number' && event.severity <= 3) {
+      errorCount++;
+    } else if (typeof event.severity === 'string' && stringErrorLevels.has(event.severity.toUpperCase())) {
+      errorCount++;
+    }
+
     const eventTime = new Date(event.received_at);
     if (!minTime || eventTime < minTime) minTime = eventTime;
     if (!maxTime || eventTime > maxTime) maxTime = eventTime;
