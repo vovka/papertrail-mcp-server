@@ -2,7 +2,7 @@
  * Search logs MCP tool implementation
  */
 
-import PapertrailClient from '../papertrailClient.js';
+import { createLogClient } from '../clientFactory.js';
 import { createRateLimitMiddleware } from '../middleware/rateLimiter.js';
 import { ErrorHandler, ERROR_CODES } from '../middleware/errorHandler.js';
 
@@ -69,8 +69,8 @@ async function executeSearchLogs(args, clientId = 'default') {
     // Validate arguments using error handler
     ErrorHandler.validateArgs(args, searchLogsTool.inputSchema);
 
-    // Initialize Papertrail client
-    const client = new PapertrailClient();
+    // Initialize log client
+    const client = createLogClient();
 
     // Parse time parameters
     const options = {
