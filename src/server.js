@@ -12,7 +12,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { config, validateConfig } from './config.js';
 import { searchLogsTool, executeSearchLogs } from './tools/searchLogs.js';
-import PapertrailClient from './papertrailClient.js';
+import { createLogClient } from './clientFactory.js';
 
 /**
  * Create and configure the MCP server
@@ -93,8 +93,8 @@ function registerErrorHandlers(server) {
  */
 async function testPapertrailConnection() {
   try {
-    console.log('Testing Papertrail API connection...');
-    const client = new PapertrailClient();
+    console.log('Testing log API connection...');
+    const client = createLogClient();
     const result = await client.testConnection();
     
     if (result.success) {
